@@ -19,10 +19,25 @@ class Product {
     const product = rows[0] || null;
 
     if (product) {
-      // Get variants for this product
-      const variantsQuery = 'SELECT * FROM product_variants WHERE product_id = ?';
-      const [variants] = await pool.execute(variantsQuery, [id]);
-      product.variants = variants;
+      try {
+        // Variants are optional. If the table is not available yet, we still want
+        // product details to render instead of failing the entire request.
+        const variantsQuery = 'SELECT * FROM product_variants WHERE product_id = ?';
+        const [variants] = await pool.execute(variantsQuery, [id]);
+        product.variants = variants;
+      } catch (error) {
+        const isMissingVariantsTable =
+          error && (
+            error.code === 'ER_NO_SUCH_TABLE' ||
+            (typeof error.message === 'string' && error.message.includes('product_variants'))
+          );
+
+        if (!isMissingVariantsTable) {
+          throw error;
+        }
+
+        product.variants = [];
+      }
     }
 
     return product;
